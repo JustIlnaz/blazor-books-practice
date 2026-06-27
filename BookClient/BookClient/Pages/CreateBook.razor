@@ -1,0 +1,234 @@
+@page "/admin/books/create"
+@using BookClient.ApiRequests
+@using BookClient.ApiRequests.Model
+@using BookClient.ApiRequests.Services
+@inject ApiRequest ApiRequest
+@inject AuthService AuthService
+@inject NavigationManager Navigation
+
+<div class="form-shell">
+    <div class="card">
+        <h2 class="form-title">Create Book</h2>
+        <p class="form-subtitle">Добавление новой книги</p>
+
+        @if (!string.IsNullOrWhiteSpace(errorMessage))
+        {
+            <div class="alert alert-error">@errorMessage</div>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(succesMessage))
+        {
+            <div class="alert alert-success">@succesMessage</div>
+        }
+
+        <div class="form-group">
+            <label class="form-label">Название</label>
+            <input class="form-control" @bind="createBook.Name" placeholder="Введите название книги" />
+        </div>
+
+        <div class="form-group">
+            <label class="form-label">Автор</label>
+            <input class="form-control" @bind="createBook.Author" placeholder="Введите имя автора" />
+        </div>
+
+        <div class="form-group">
+            <label class="form-label">Описание</label>
+            <textarea class="form-textarea" @bind="createBook.Description" placeholder="Введите краткое описание сюжета книги"></textarea>
+        </div>
+
+        <div class="form-row">
+            <div class="form-group" style="flex: 2;">
+                <label class="form-label">Жанр</label>
+                <div style="display: flex; gap: 10px; align-items: center;">
+                    <select class="form-select" @bind="createBook.id_Genre" style="flex: 1;">
+                        @foreach (var genre in genres)
+                        {
+                            <option value="@genre.id_Genre">@genre.name</option>
+                        }
+                    </select>
+                    <button type="button" class="btn btn-secondary" @onclick="ToggleNewGenreForm" style="padding: 6px 12px; height: 38px;">+</button>
+                </div>
+            </div>
+
+            <div class="form-group" style="flex: 1;">
+                <label class="form-label">Рейтинг</label>
+                <input class="form-control" type="number" step="0.1" @bind="createBook.Rating" />
+            </div>
+        </div>
+
+        @if (showNewGenreForm)
+        {
+            <div class="form-group" style="margin-top: 10px; margin-bottom: 20px; background: rgba(0,0,0,0.03); padding: 15px; border-radius: 6px; border: 1px solid rgba(0,0,0,0.1);">
+                <label class="form-label" style="font-weight: bold; font-size: 0.9em; margin-bottom: 8px;">Добавление нового жанра</label>
+                <div style="display: flex; gap: 10px; align-items: center;">
+                    <input class="form-control" @bind="newGenreName" placeholder="Введите название нового жанра" style="flex: 1; height: 38px;" />
+                    <button type="button" class="btn btn-primary" @onclick="AddGenreAsync" style="padding: 6px 20px; height: 38px;">Добавить</button>
+                    <button type="button" class="btn btn-secondary" @onclick="ToggleNewGenreForm" style="padding: 6px 20px; height: 38px;">Отмена</button>
+                </div>
+            </div>
+        }
+
+        <div class="form-group">
+            <label class="form-label">Дата</label>
+            <input class="form-control" type="date" @bind="createBook.Date" />
+        </div>
+
+        <div class="form-group">
+            <label class="form-label">Постер</label>
+            <InputFile OnChange="HandleFileSelected" />
+        </div>
+
+        <div class="form-group">
+            <label class="form-label">Файл книги (epub, pdf, fb2 и др.)</label>
+            <InputFile OnChange="HandleBookFileSelected" />
+        </div>
+
+        <div class="form-actions">
+            <button class="btn btn-primary" @onclick="CreateBookAsync">Создать</button>
+            <button class="btn btn-secondary" @onclick='() => Navigation.NavigateTo("/books")'>Назад</button>
+        </div>
+    </div>
+</div>
+
+@code {
+    private CreateBookRequest createBook = new CreateBookRequest();
+    private List<GenreResponse> genres = new List<GenreResponse>();
+    private IBrowserFile? selectedFile;
+    private IBrowserFile? selectedBookFile;
+    private string? errorMessage;
+    private string? succesMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await AuthService.LoadSessionAsync();
+        await LoadGenres();
+    }
+
+    private async Task LoadGenres()
+    {
+        if (string.IsNullOrWhiteSpace(AuthService.Token))
+        {
+            errorMessage = "Токен не найден";
+            return;
+        }
+
+        var result = await ApiRequest.GetAllGenres(AuthService.Token);
+
+        if (result == null || !result.status || result.genres == null)
+        {
+            errorMessage = "Не удалось загрузить жанры";
+            return;
+        }
+
+        genres = result.genres;
+
+        if (genres.Count > 0)
+        {
+            createBook.id_Genre = genres[0].id_Genre;
+        }
+    }
+
+    private void HandleFileSelected(InputFileChangeEventArgs e)
+    {
+        selectedFile = e.File;
+    }
+
+    private void HandleBookFileSelected(InputFileChangeEventArgs e)
+    {
+        selectedBookFile = e.File;
+    }
+
+    private async Task CreateBookAsync()
+    {
+        errorMessage = null;
+        succesMessage = null;
+
+        if (string.IsNullOrWhiteSpace(AuthService.Token))
+        {
+            errorMessage = "Токен не найден";
+            return;
+        }
+
+        if (selectedFile != null)
+        {
+            var uploadResult = await ApiRequest.UploadBookImageAsync(selectedFile, AuthService.Token);
+
+            if (uploadResult == null || !uploadResult.status || string.IsNullOrWhiteSpace(uploadResult.img))
+            {
+                errorMessage = "Ошибка загрузки изображения";
+                return;
+            }
+
+            createBook.img = uploadResult.img;
+        }
+
+        if (selectedBookFile != null)
+        {
+            var uploadResult = await ApiRequest.UploadBookFileAsync(selectedBookFile, AuthService.Token);
+
+            if (uploadResult == null || !uploadResult.status || string.IsNullOrWhiteSpace(uploadResult.fileUrl))
+            {
+                errorMessage = "Ошибка загрузки файла книги";
+                return;
+            }
+
+            createBook.fileUrl = uploadResult.fileUrl;
+        }
+
+        var result = await ApiRequest.CreateBookAsyncResponse(createBook, AuthService.Token);
+
+        if (result == null || !result.status)
+        {
+            errorMessage = "Ошибка создания книги";
+            return;
+        }
+
+        succesMessage = "Книга добавлена";
+        createBook = new CreateBookRequest();
+        selectedFile = null;
+        selectedBookFile = null;
+    }
+
+    private bool showNewGenreForm = false;
+    private string newGenreName = "";
+
+    private void ToggleNewGenreForm()
+    {
+        showNewGenreForm = !showNewGenreForm;
+        newGenreName = "";
+    }
+
+    private async Task AddGenreAsync()
+    {
+        errorMessage = null;
+        succesMessage = null;
+
+        if (string.IsNullOrWhiteSpace(newGenreName))
+        {
+            errorMessage = "Введите название жанра";
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(AuthService.Token))
+        {
+            errorMessage = "Токен не найден";
+            return;
+        }
+
+        var request = new CreateGenreRequest { Name = newGenreName };
+        var result = await ApiRequest.CreateGenreAsync(request, AuthService.Token);
+
+        if (result == null || !result.status || result.genre == null)
+        {
+            errorMessage = "Не удалось добавить жанр";
+            return;
+        }
+
+        showNewGenreForm = false;
+        newGenreName = "";
+        await LoadGenres();
+        
+        createBook.id_Genre = result.genre.id_Genre;
+        succesMessage = "Жанр успешно добавлен";
+    }
+}

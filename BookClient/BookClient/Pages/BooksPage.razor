@@ -1,0 +1,90 @@
+﻿@page "/books/{id:int}"
+@using BookClient.ApiRequests
+@using BookClient.ApiRequests.Model
+@using BookClient.ApiRequests.Services
+@inject ApiRequest ApiRequest
+@inject AuthService AuthService
+@inject NavigationManager Navigation
+
+<div class="book-details-page">
+    @if (!string.IsNullOrWhiteSpace(errorMessage))
+    {
+        <div class="alert alert-error">@errorMessage</div>
+    }
+    else if (book == null)
+    {
+        <div class="card">Загрузка...</div>
+    }
+    else
+    {
+        <div class="book-details-grid">
+            <div class="book-details-poster">
+                @if (!string.IsNullOrWhiteSpace(book.img))
+                {
+                    <img src="@($"http://localhost:5126{book.img}")" alt="@book.name" />
+                }
+                else
+                {
+                    <div class="book-card-poster">
+                        <span>No image</span>
+                    </div>
+                }
+            </div>
+
+            <div class="book-details-body">
+                <div class="card">
+                    <h1 class="page-title">@book.name</h1>
+                    <p class="page-subtitle">Подробная информация о книгае</p>
+
+                    <div class="book-modal-meta mt-20">
+                        <span class="book-card-genre">@book.Genre?.name</span>
+                        <span class="book-card-rating">⭐ @book.rating</span>
+                        <span>@book.date.ToString("dd.MM.yyyy")</span>
+                    </div>
+
+                    <div class="book-details-description mt-20">
+                        @book.description
+                    </div>
+
+                    <div class="form-actions">
+                        <button class="btn btn-primary" @onclick='() => Navigation.NavigateTo($"/bookchat/{book.id_Book}")'>
+                            Перейти в чат
+                        </button>
+
+                        <button class="btn btn-outline" @onclick='() => Navigation.NavigateTo("/books")'>
+                            Назад
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public int id { get; set; }
+
+    private BookResponse? book;
+    private string? errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await AuthService.LoadSessionAsync();
+
+        if (string.IsNullOrWhiteSpace(AuthService.Token))
+        {
+            errorMessage = "Токен не найден";
+            return;
+        }
+
+        var result = await ApiRequest.GetBookByIdResponse(id, AuthService.Token);
+
+        if (result == null || !result.status || result.book == null)
+        {
+            errorMessage = "Не удалось загрузить книга";
+            return;
+        }
+
+        book = result.book;
+    }
+}

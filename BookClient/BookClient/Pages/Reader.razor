@@ -1,0 +1,365 @@
+@page "/read/{id:int}"
+@using BookClient.ApiRequests.Model
+@using BookClient.ApiRequests.Services
+@inject BookClient.ApiRequests.ApiRequest ApiRequest
+@inject AuthService AuthService
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+
+<style>
+    .reader-page-wrapper {
+        transition: background-color 0.3s ease, color 0.3s ease;
+        min-height: 100vh;
+        padding: 30px 20px;
+    }
+    .reader-container {
+        max-width: 1000px;
+        margin: 0 auto;
+        border-radius: 12px;
+        padding: 30px;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.06);
+        transition: background-color 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
+    }
+    .reader-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 25px;
+        border-bottom: 1px solid var(--border-color);
+        padding-bottom: 20px;
+        transition: border-color 0.3s ease;
+    }
+    .theme-selector {
+        display: flex;
+        gap: 4px;
+        background: var(--panel-bg);
+        padding: 4px;
+        border-radius: 30px;
+        border: 1px solid var(--border-color);
+        transition: background-color 0.3s ease, border-color 0.3s ease;
+    }
+    .theme-button {
+        background: transparent;
+        border: 1px solid transparent;
+        color: var(--text-color);
+        opacity: 0.7;
+        padding: 6px 14px;
+        border-radius: 20px;
+        font-size: 0.85rem;
+        font-weight: 500;
+        cursor: pointer;
+        transition: all 0.2s ease;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+    .theme-button:hover {
+        opacity: 1;
+        background: rgba(0, 0, 0, 0.05);
+    }
+    .theme-button.active {
+        opacity: 1;
+        background: var(--bg-color);
+        color: var(--text-color);
+        border-color: var(--border-color);
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+    }
+    .theme-dot {
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        display: inline-block;
+    }
+    .epub-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        border-radius: 8px;
+        font-weight: 500;
+        padding: 10px 20px;
+        transition: all 0.2s ease;
+        cursor: pointer;
+        border: 1px solid transparent;
+        text-decoration: none;
+    }
+    .epub-btn-primary {
+        background-color: #5c6bc0;
+        color: #ffffff !important;
+    }
+    .epub-btn-primary:hover {
+        background-color: #4a59a8;
+        transform: translateY(-1px);
+        box-shadow: 0 4px 12px rgba(92, 107, 192, 0.25);
+    }
+    .epub-btn-secondary {
+        background-color: #7986cb;
+        color: #ffffff !important;
+    }
+    .epub-btn-secondary:hover {
+        background-color: #6775be;
+        transform: translateY(-1px);
+        box-shadow: 0 4px 12px rgba(121, 134, 203, 0.25);
+    }
+    #viewer {
+        height: 68vh;
+        border: 1px solid var(--border-color);
+        border-radius: 8px;
+        box-shadow: 0 4px 20px rgba(0,0,0,0.03);
+        padding: 15px;
+        position: relative;
+        background-color: var(--bg-color);
+        transition: background-color 0.3s ease, border-color 0.3s ease;
+    }
+</style>
+
+<div class="reader-page-wrapper" style="background-color: @(currentTheme == "dark" ? "#121212" : "#f5f6f8"); --bg-color: @currentBgColor; --text-color: @currentTextColor; --border-color: @currentBorderColor; --panel-bg: @currentPanelBg; color: var(--text-color);">
+    <div class="reader-container" style="background-color: var(--bg-color); border: 1px solid var(--border-color);">
+        
+        <div class="reader-header">
+            <div>
+                <button class="epub-btn epub-btn-secondary" @onclick="GoBack" style="padding: 8px 16px;">
+                    Назад
+                </button>
+            </div>
+            
+            <div style="text-align: center; flex: 1; padding: 0 20px;">
+                <h2 style="margin: 0; font-size: 1.6rem; font-family: Georgia, serif; color: var(--text-color);">@bookName</h2>
+                <p style="margin: 5px 0 0 0; font-size: 0.9rem; opacity: 0.85;">Жанр: @bookGenre</p>
+            </div>
+
+            <div style="display: flex; align-items: center; gap: 15px;">
+                @if (isEpub)
+                {
+                    <div class="theme-selector">
+                        <button class="theme-button @(currentTheme == "light" ? "active" : "")" @onclick='() => ChangeTheme("light")'>
+                            <span class="theme-dot" style="background-color: #ffffff; border: 1px solid #ccc;"></span>
+                            Светлая
+                        </button>
+                        <button class="theme-button @(currentTheme == "sepia" ? "active" : "")" @onclick='() => ChangeTheme("sepia")'>
+                            <span class="theme-dot" style="background-color: #fbf0d9; border: 1px solid #d3c6aa;"></span>
+                            Сепия
+                        </button>
+                        <button class="theme-button @(currentTheme == "dark" ? "active" : "")" @onclick='() => ChangeTheme("dark")'>
+                            <span class="theme-dot" style="background-color: #181a1b; border: 1px solid #555;"></span>
+                            Темная
+                        </button>
+                    </div>
+                }
+
+                @if (!string.IsNullOrWhiteSpace(fileUrl))
+                {
+                    <a href="@($"http://localhost:5126{fileUrl}")" class="epub-btn epub-btn-secondary" download style="padding: 8px 16px;">
+                        Скачать файл
+                    </a>
+                }
+            </div>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(errorMessage))
+        {
+            <div class="alert alert-error" style="padding: 15px; background: #fff5f5; color: #c53030; border: 1px solid #feb2b2; border-radius: 6px; font-weight: 500;">
+                @errorMessage
+            </div>
+        }
+        else if (isLoading)
+        {
+            <div style="text-align: center; padding: 80px 0;">
+                <div class="spinner-border" role="status" style="width: 3.5rem; height: 3.5rem; color: #5c6bc0;">
+                    <span class="visually-hidden">Загрузка...</span>
+                </div>
+                <p style="margin-top: 20px; font-size: 1.1rem; opacity: 0.8;">Открываем книгу...</p>
+            </div>
+        }
+        else
+        {
+            @if (isPdf)
+            {
+                <div class="pdf-viewer" style="border: 1px solid var(--border-color); border-radius: 8px; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.08); background: #f5f5f5;">
+                    <iframe src="@($"http://localhost:5126{fileUrl}")" style="width:100%; height: 75vh; border: none;"></iframe>
+                </div>
+            }
+            else if (isEpub)
+            {
+                <div class="epub-reader-wrapper" style="display: flex; flex-direction: column; gap: 20px;">
+                    <div id="viewer">
+                        <!-- Epub.js viewer injection. Kept static to avoid Blazor virtual DOM interference -->
+                    </div>
+                    
+                    <div class="epub-controls" style="display: flex; justify-content: space-between; align-items: center; background: var(--panel-bg); padding: 15px 25px; border-radius: 8px; border: 1px solid var(--border-color); transition: background-color 0.3s ease, border-color 0.3s ease;">
+                        <button class="epub-btn epub-btn-secondary" @onclick="PrevPage" style="min-width: 140px;">
+                            Назад
+                        </button>
+                        <span style="font-size: 0.95rem; font-weight: 500; opacity: 0.8;">Используйте кнопки для перелистывания страниц</span>
+                        <button class="epub-btn epub-btn-primary" @onclick="NextPage" style="min-width: 140px;">
+                            Вперед
+                        </button>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div style="text-align: center; padding: 60px 40px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--panel-bg);">
+                    <p style="font-size: 1.2rem; margin-bottom: 25px; font-weight: 500;">Просмотр этого формата в браузере не поддерживается.</p>
+                    <a href="@($"http://localhost:5126{fileUrl}")" class="epub-btn epub-btn-primary" download style="display: inline-flex; align-items: center; gap: 8px; padding: 12px 28px;">
+                        Скачать и открыть книгу (@fileExtension.ToUpper())
+                    </a>
+                </div>
+            }
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter] public int id { get; set; }
+
+    private int _currentId;
+    private string bookName = "Загрузка...";
+    private string bookGenre = "";
+    private string? fileUrl;
+    private string fileExtension = "";
+    private bool isLoading = true;
+    private string? errorMessage;
+    private string currentTheme = "sepia";
+    private bool readerInitialized = false;
+
+    private bool isPdf => fileExtension == ".pdf";
+    private bool isEpub => fileExtension == ".epub";
+
+    private string currentBgColor => currentTheme switch
+    {
+        "light" => "#ffffff",
+        "dark" => "#181a1b",
+        "sepia" or _ => "#fbf0d9"
+    };
+
+    private string currentTextColor => currentTheme switch
+    {
+        "light" => "#222222",
+        "dark" => "#cbcbcb",
+        "sepia" or _ => "#433422"
+    };
+
+    private string currentBorderColor => currentTheme switch
+    {
+        "light" => "#e0e0e0",
+        "dark" => "#373b3e",
+        "sepia" or _ => "#e6d6b8"
+    };
+
+    private string currentPanelBg => currentTheme switch
+    {
+        "light" => "#fafafa",
+        "dark" => "#212426",
+        "sepia" or _ => "#f5e6c4"
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        await AuthService.LoadSessionAsync();
+        
+        if (!AuthService.IsAuthenticated)
+        {
+            Navigation.NavigateTo("/login");
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_currentId != id)
+        {
+            _currentId = id;
+            readerInitialized = false;
+            await LoadBook();
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!isLoading && isEpub && !readerInitialized && !string.IsNullOrWhiteSpace(fileUrl))
+        {
+            readerInitialized = true;
+            await InitializeEpubReader();
+        }
+    }
+
+    private async Task LoadBook()
+    {
+        isLoading = true;
+        errorMessage = null;
+
+        if (string.IsNullOrWhiteSpace(AuthService.Token))
+        {
+            errorMessage = "Токен авторизации не найден";
+            isLoading = false;
+            return;
+        }
+
+        var result = await ApiRequest.GetBookByIdResponse(id, AuthService.Token);
+
+        if (result == null || !result.status || result.book == null)
+        {
+            errorMessage = "Не удалось загрузить данные книги";
+            isLoading = false;
+            return;
+        }
+
+        bookName = result.book.name;
+        bookGenre = result.book.Genre?.name ?? "Без жанра";
+        fileUrl = result.book.fileUrl;
+
+        if (string.IsNullOrWhiteSpace(fileUrl))
+        {
+            errorMessage = "У этой книги нет загруженного файла для чтения";
+            isLoading = false;
+            return;
+        }
+
+        fileExtension = Path.GetExtension(fileUrl).ToLower();
+        isLoading = false;
+    }
+
+    private async Task InitializeEpubReader()
+    {
+        try
+        {
+            var absoluteUrl = $"http://localhost:5126{fileUrl}";
+            await JS.InvokeVoidAsync("epubReader.init", "#viewer", absoluteUrl, currentTheme);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Ошибка инициализации Epub.js: {ex.Message}");
+            errorMessage = "Не удалось запустить читалку книг. Возможно, файл поврежден или заблокирован CORS.";
+        }
+    }
+
+    private async Task ChangeTheme(string theme)
+    {
+        currentTheme = theme;
+        if (isEpub)
+        {
+            await JS.InvokeVoidAsync("epubReader.setTheme", theme);
+        }
+    }
+
+    private async Task NextPage()
+    {
+        if (isEpub)
+        {
+            await JS.InvokeVoidAsync("epubReader.nextPage");
+        }
+    }
+
+    private async Task PrevPage()
+    {
+        if (isEpub)
+        {
+            await JS.InvokeVoidAsync("epubReader.prevPage");
+        }
+    }
+
+    private void GoBack()
+    {
+        Navigation.NavigateTo("/books");
+    }
+}

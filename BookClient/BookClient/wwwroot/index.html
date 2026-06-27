@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="ru">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#07080d" />
+    <title>PageTurner</title>
+    <base href="/" />
+    <link rel="stylesheet" href="css/bootstrap/bootstrap.min.css" />
+    <link rel="stylesheet" href="css/app.css" />
+    <link rel="icon" type="image/png" href="favicon.png" />
+    <link href="BlazorPractice1.styles.css" rel="stylesheet" />
+</head>
+
+<body>
+    <div id="app">
+        <svg class="loading-progress">
+            <circle r="40%" cx="50%" cy="50%" />
+            <circle r="40%" cx="50%" cy="50%" />
+        </svg>
+        <div class="loading-progress-text"></div>
+    </div>
+
+    <div id="blazor-error-ui">
+        An unhandled error has occurred.
+        <a href="" class="reload">Reload</a>
+        <a class="dismiss">🗙</a>
+    </div>
+    <script src="_framework/blazor.webassembly.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.1.5/jszip.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/epubjs/dist/epub.min.js"></script>
+    <script>
+        window.epubReader = {
+            rendition: null,
+            book: null,
+            init: function (elementId, epubUrl, defaultTheme) {
+                if (this.rendition) {
+                    try {
+                        this.rendition.destroy();
+                    } catch(e) {}
+                }
+                
+                // Find element
+                var container = elementId.startsWith('#') ? document.querySelector(elementId) : document.getElementById(elementId);
+                if (!container) {
+                    container = document.querySelector(elementId) || document.getElementById(elementId) || elementId;
+                }
+
+                if (!container || typeof container === 'string') {
+                    console.error("EpubJS: Container element not found: " + elementId);
+                    return;
+                }
+
+                this.book = ePub(epubUrl);
+                this.book.opened.catch(function (err) {
+                    console.error("EpubJS: Error opening book: ", err);
+                });
+
+                this.rendition = this.book.renderTo(container, {
+                    width: "100%",
+                    height: "100%",
+                    spread: "none",
+                    flow: "paginated"
+                });
+                
+                // Register themes
+                this.rendition.themes.register("light", {
+                    "body": {
+                        "font-family": "Georgia, serif !important",
+                        "font-size": "19px !important",
+                        "color": "#222222 !important",
+                        "background-color": "#ffffff !important",
+                        "line-height": "1.7 !important",
+                        "padding": "0 30px !important"
+                    },
+                    "p": {
+                        "margin-bottom": "1.2em !important",
+                        "text-indent": "1.5em !important",
+                        "line-height": "1.7 !important"
+                    }
+                });
+
+                this.rendition.themes.register("sepia", {
+                    "body": {
+                        "font-family": "Georgia, serif !important",
+                        "font-size": "19px !important",
+                        "color": "#433422 !important",
+                        "background-color": "#fbf0d9 !important",
+                        "line-height": "1.7 !important",
+                        "padding": "0 30px !important"
+                    },
+                    "p": {
+                        "margin-bottom": "1.2em !important",
+                        "text-indent": "1.5em !important",
+                        "line-height": "1.7 !important"
+                    }
+                });
+
+                this.rendition.themes.register("dark", {
+                    "body": {
+                        "font-family": "Georgia, serif !important",
+                        "font-size": "19px !important",
+                        "color": "#cbcbcb !important",
+                        "background-color": "#181a1b !important",
+                        "line-height": "1.7 !important",
+                        "padding": "0 30px !important"
+                    },
+                    "p": {
+                        "margin-bottom": "1.2em !important",
+                        "text-indent": "1.5em !important",
+                        "line-height": "1.7 !important"
+                    }
+                });
+
+                // Set initial theme
+                this.rendition.themes.select(defaultTheme || "sepia");
+
+                this.rendition.display().catch(function (err) {
+                    console.error("EpubJS: Error displaying rendition: ", err);
+                });
+            },
+            setTheme: function (themeName) {
+                if (this.rendition) {
+                    this.rendition.themes.select(themeName);
+                }
+            },
+            nextPage: function () {
+                if (this.rendition) {
+                    this.rendition.next();
+                }
+            },
+            prevPage: function () {
+                if (this.rendition) {
+                    this.rendition.prev();
+                }
+            }
+        };
+    </script>
+</body>
+
+</html>

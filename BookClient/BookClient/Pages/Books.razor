@@ -1,0 +1,337 @@
+@page "/books"
+@using BookClient.ApiRequests.Model
+@using BookClient.ApiRequests.Services
+@inject AuthService AuthService
+@inject BookClient.ApiRequests.ApiRequest ApiRequest
+@inject NavigationManager Navigation
+
+<div class="books-page">
+    <div class="books-topbar">
+        <div>
+            <h2 class="books-title">Книги</h2>
+            <p class="books-subtitle">Каталог всех книг</p>
+        </div>
+
+        @if (AuthService.CurrentUser?.Role_Id == 1)
+        {
+            <button class="btn btn-primary" @onclick="CreateBook">
+                + Добавить книгу
+            </button>
+        }
+    </div>
+
+    <div class="form-row" style="margin-bottom:20px;">
+        <div class="form-group">
+            <label class="form-label">Поиск</label>
+            <input class="form-control"
+                   value="@searchText"
+                   @oninput="OnSearchChanged"
+                   placeholder="Введите название книги" />
+        </div>
+
+        <div class="form-group">
+            <label class="form-label">Сортировка</label>
+            <select class="form-select" @onchange="OnSortChanged">
+                <option value="name">По названию</option>
+                <option value="rating">По рейтингу</option>
+                <option value="date">По дате</option>
+                <option value="author">По автору</option>
+            </select>
+        </div>
+    </div>
+
+    <div class="form-group" style="max-width:320px; margin-bottom:20px;">
+        <label class="form-label">Фильтр по жанру</label>
+        <select class="form-select" @onchange="OnGenreChanged">
+            <option value="0">Все жанры</option>
+            @foreach (var genre in genres)
+            {
+                <option value="@genre.id_Genre">@genre.name</option>
+            }
+        </select>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(errorMessage))
+    {
+        <div class="books-message books-error">@errorMessage</div>
+    }
+    else if (displayedBooks.Count == 0)
+    {
+        <div class="books-message">Книги не найдены</div>
+    }
+    else
+    {
+        <div class="books-grid">
+            @foreach (var book in displayedBooks)
+            {
+                <div class="book-card" @onclick="() => OpenBook(book)">
+                    <div class="book-card-cover">
+                        @if (!string.IsNullOrWhiteSpace(book.img))
+                        {
+                            <img src="@($"http://localhost:5126{book.img}")"
+                                 alt="@book.name"
+                                 class="book-card-image" />
+                        }
+                        else
+                        {
+                            <div class="book-card-poster">
+                                <span>Нет фотографии</span>
+                            </div>
+                        }
+
+                        <div class="book-card-overlay">
+                            <div>
+                                <h3 class="book-card-title">@book.name</h3>
+                                @if (!string.IsNullOrWhiteSpace(book.author))
+                                {
+                                    <p class="book-card-author">@book.author</p>
+                                }
+                            </div>
+                            <span class="book-card-rating">⭐ @book.rating</span>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@if (isBookModalOpen && selectedBook != null)
+{
+    <div class="modal-overlay" @onclick="CloseBookModal">
+        <div class="book-modal" @onclick:stopPropagation="true">
+            <button class="close-btn" @onclick="CloseBookModal">✕</button>
+
+            @if (!string.IsNullOrWhiteSpace(selectedBook.img))
+            {
+                <img src="@($"http://localhost:5126{selectedBook.img}")"
+                     alt="@selectedBook.name"
+                     class="book-modal-image" />
+            }
+            else
+            {
+                <div class="book-card-poster">
+                    <span>No image</span>
+                </div>
+            }
+
+            <div class="book-modal-body">
+                <h2 class="book-modal-title" style="margin-bottom: 4px;">@selectedBook.name</h2>
+                @if (!string.IsNullOrWhiteSpace(selectedBook.author))
+                {
+                    <p class="book-modal-author" style="margin: 0 0 15px 0; font-size: 1rem; color: #555; font-style: italic; font-weight: 500;">
+                        Автор: @selectedBook.author
+                    </p>
+                }
+                <p class="book-modal-description">@selectedBook.description</p>
+
+                <div class="book-modal-meta">
+                    <span class="book-card-genre">@selectedBook.Genre?.name</span>
+                    <span class="book-card-rating">⭐ @selectedBook.rating</span>
+                    <span>@selectedBook.date.ToString("dd.MM.yyyy")</span>
+                </div>
+
+                @if (!string.IsNullOrWhiteSpace(selectedBook.fileUrl))
+                {
+                    <div style="margin-top: 20px; margin-bottom: 20px;">
+                        <button class="btn btn-primary" 
+                                style="display: inline-flex; align-items: center; gap: 8px; text-decoration: none; padding: 10px 20px; font-weight: bold; border-radius: 6px; box-shadow: 0 4px 6px rgba(0,0,0,0.1);"
+                                @onclick='() => Navigation.NavigateTo($"/read/{selectedBook.id_Book}")'>
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
+                                <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
+                            </svg>
+                            Открыть читалку (Читать онлайн)
+                        </button>
+                    </div>
+                }
+
+                @if (AuthService.CurrentUser?.Role_Id == 1)
+                {
+                    <div class="form-actions" style="margin-top: 15px; display: flex; gap: 10px;">
+                        <button class="btn btn-success"
+                                @onclick="() => EditBook(selectedBook.id_Book)"
+                                style="display: inline-flex; align-items: center; gap: 6px;">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+                                <path d="M18.5 2.5a2.121 2.121 0 1 1 3 3L12 15l-4 1 1-4z"></path>
+                            </svg>
+                            Редактировать
+                        </button>
+
+                        <button class="btn btn-danger"
+                                @onclick="() => DeleteBook(selectedBook.id_Book)"
+                                style="display: inline-flex; align-items: center; gap: 6px;">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <polyline points="3 6 5 6 21 6"></polyline>
+                                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                            </svg>
+                            Удалить книгу
+                        </button>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<BookResponse> books = new();
+    private List<BookResponse> displayedBooks = new();
+    private List<GenreResponse> genres = new();
+
+    private string? errorMessage;
+    private string searchText = "";
+    private string selectedSort = "name";
+    private int selectedGenreId = 0;
+
+    private BookResponse? selectedBook;
+    private bool isBookModalOpen = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await AuthService.LoadSessionAsync();
+        await LoadGenres();
+        await LoadBooks();
+    }
+
+    private async Task LoadGenres()
+    {
+        if (string.IsNullOrWhiteSpace(AuthService.Token))
+            return;
+
+        var result = await ApiRequest.GetAllGenres(AuthService.Token);
+
+        if (result != null && result.status && result.genres != null)
+        {
+            genres = result.genres;
+        }
+    }
+
+    private async Task LoadBooks()
+    {
+        errorMessage = null;
+
+        if (string.IsNullOrWhiteSpace(AuthService.Token))
+        {
+            errorMessage = "Токен не найден";
+            return;
+        }
+
+        var result = await ApiRequest.GetAllBooks(AuthService.Token);
+
+        if (result == null ||  !result.status ||  result.books == null)
+        {
+            errorMessage = "Не удалось загрузить книги";
+            return;
+        }
+
+        books = result.books;
+        ApplyFilters();
+    }
+
+    private void ApplyFilters()
+    {
+        displayedBooks = books.ToList();
+
+        if (!string.IsNullOrWhiteSpace(searchText))
+        {
+            displayedBooks = displayedBooks
+                .Where(x => !string.IsNullOrWhiteSpace(x.name) &&
+                            x.name.Contains(searchText, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+
+        if (selectedGenreId != 0)
+        {
+            displayedBooks = displayedBooks
+                .Where(x => x.id_Genre == selectedGenreId)
+                .ToList();
+        }
+
+        switch (selectedSort)
+        {
+            case "rating":
+                displayedBooks = displayedBooks.OrderByDescending(x => x.rating).ToList();
+                break;
+
+            case "date":
+                displayedBooks = displayedBooks.OrderByDescending(x => x.date).ToList();
+                break;
+
+            case "author":
+                displayedBooks = displayedBooks.OrderBy(x => x.author ?? string.Empty).ToList();
+                break;
+
+            default:
+                displayedBooks = displayedBooks.OrderBy(x => x.name).ToList();
+                break;
+        }
+    }
+
+    private void OnSearchChanged(ChangeEventArgs e)
+    {
+        searchText = e.Value?.ToString() ?? "";
+        ApplyFilters();
+    }
+
+    private void OnSortChanged(ChangeEventArgs e)
+    {
+        selectedSort = e.Value?.ToString() ?? "name";
+        ApplyFilters();
+    }
+
+    private void OnGenreChanged(ChangeEventArgs e)
+    {
+        int.TryParse(e.Value?.ToString(), out selectedGenreId);
+        ApplyFilters();
+    }
+
+    private void OpenBook(BookResponse book)
+    {
+        selectedBook = book;
+        isBookModalOpen = true;
+    }
+
+    private void CloseBookModal()
+    {
+        isBookModalOpen = false;
+        selectedBook = null;
+    }
+
+    private void EditBook(int id)
+    {
+        Navigation.NavigateTo($"/admin/books/edit/{id}");
+    }
+
+    private void CreateBook()
+    {
+        Navigation.NavigateTo("/admin/books/create");
+    }
+
+    private async Task DeleteBook(int id)
+    {
+        errorMessage = null;
+
+        if (string.IsNullOrWhiteSpace(AuthService.Token))
+        {
+            errorMessage = "Токен не найден";
+            return;
+        }
+
+        var result = await ApiRequest.DeleteBookAsyncResponse(id, AuthService.Token);
+
+        if (result == null || !result.status)
+        {
+            errorMessage = "Не удалось удалить книгу";
+            return;
+        }
+
+        if (selectedBook != null && selectedBook.id_Book == id)
+        {
+            CloseBookModal();
+        }
+
+        await LoadBooks();
+    }
+}
